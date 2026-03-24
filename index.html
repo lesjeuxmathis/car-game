@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>NEON RACER — PS4</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #03030f;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  font-family: 'Orbitron', monospace;
+  overflow: hidden;
+  user-select: none;
+}
+
+#gameWrapper {
+  position: relative;
+  display: inline-block;
+  box-shadow: 0 0 60px rgba(0,220,255,0.15), 0 0 120px rgba(180,0,255,0.08);
+}
+
+#game {
+  display: block;
+  border: 1px solid rgba(0,200,255,0.25);
+}
+
+#overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(3, 3, 15, 0.88);
+  backdrop-filter: blur(2px);
+}
+
+#overlay.hidden { display: none; }
+
+.title {
+  font-size: 72px;
+  font-weight: 900;
+  color: #00e5ff;
+  text-shadow: 0 0 20px #00e5ff, 0 0 60px rgba(0,229,255,0.4), 0 0 120px rgba(0,229,255,0.2);
+  letter-spacing: 10px;
+  line-height: 1;
+}
+
+.subtitle {
+  font-size: 13px;
+  color: #ff00bb;
+  text-shadow: 0 0 12px #ff00bb;
+  letter-spacing: 6px;
+  margin-top: 8px;
+  margin-bottom: 50px;
+}
+
+.btn {
+  background: transparent;
+  border: 2px solid #00e5ff;
+  color: #00e5ff;
+  font-family: 'Orbitron', monospace;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 5px;
+  padding: 16px 56px;
+  cursor: pointer;
+  text-shadow: 0 0 10px #00e5ff;
+  box-shadow: 0 0 20px rgba(0,229,255,0.25), inset 0 0 20px rgba(0,229,255,0.04);
+  transition: all 0.2s;
+  clip-path: polygon(12px 0%, calc(100% - 12px) 0%, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0% calc(100% - 12px), 0% 12px);
+}
+
+.btn:hover {
+  background: rgba(0,229,255,0.08);
+  box-shadow: 0 0 35px rgba(0,229,255,0.5), inset 0 0 30px rgba(0,229,255,0.08);
+  transform: scale(1.02);
+}
+
+.controls-grid {
+  margin-top: 40px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 24px;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: rgba(0,229,255,0.4);
+}
+
+.ctrl-header {
+  color: rgba(0,229,255,0.7);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  margin-bottom: 4px;
+  text-align: center;
+}
+
+.ctrl-item { display: flex; align-items: center; gap: 8px; }
+.ctrl-key {
+  background: rgba(0,229,255,0.1);
+  border: 1px solid rgba(0,229,255,0.3);
+  padding: 2px 7px;
+  font-size: 9px;
+  white-space: nowrap;
+  min-width: 60px;
+  text-align: center;
+  color: rgba(0,229,255,0.7);
+}
+
+.divider {
+  width: 1px;
+  height: 80px;
+  background: rgba(0,229,255,0.2);
+  align-self: center;
+}
+</style>
+</head>
+<body>
+
+<div id="gameWrapper">
+  <canvas id="game" width="1000" height="660"></canvas>
+
+  <div id="overlay">
+    <div class="title">NEON RACER</div>
+    <div class="subtitle">CIRCUIT URBAIN — 2077</div>
+    <button class="btn" id="startBtn">DÉMARRER</button>
+    <div class="controls-grid">
+      <div>
+        <div class="ctrl-header">🎮 MANETTE PS4</div>
+        <div class="ctrl-item"><span class="ctrl-key">STICK G.</span> Direction</div>
+        <div class="ctrl-item"><span class="ctrl-key">R2</span> Accélérer</div>
+        <div class="ctrl-item"><span class="ctrl-key">L2</span> Freiner</div>
+        <div class="ctrl-item"><span class="ctrl-key">✕</span> Turbo boost</div>
+      </div>
+      <div style="width:1px;height:80px;background:rgba(0,229,255,0.15);align-self:center;justify-self:center;"></div>
+      <div>
+        <div class="ctrl-header">⌨️ CLAVIER</div>
+        <div class="ctrl-item"><span class="ctrl-key">← →</span> Direction</div>
+        <div class="ctrl-item"><span class="ctrl-key">↑ / W</span> Accélérer</div>
+        <div class="ctrl-item"><span class="ctrl-key">↓ / S</span> Freiner</div>
+        <div class="ctrl-item"><span class="ctrl-key">ESPACE</span> Turbo boost</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// CANVAS SETUP
+// ═══════════════════════════════════════════════════════════════
+const canvas = document.getElementById('game');
+const ctx    = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+// roundRect polyfill
+if (!CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function(x,y,w,h,r) {
+    this.beginPath();
+    this.moveTo(x+r,y); this.lineTo(x+w-r,y);
+    this.quadraticCurveTo(x+w,y,x+w,y+r);
+    this.lineTo(x+w,y+h-r);
+    this.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+    this.lineTo(x+r,y+h);
+    this.quadraticCurveTo(x,y+h,x,y+h-r);
+    this.lineTo(x,y+r);
+    this.quadraticCurveTo(x,y,x+r,y);
+    this.closePath();
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TRACK GENERATION
+// ═══════════════════════════════════════════════════════════════
+const TRACK_W = 86;
+const SEGS    = 28;
+
+const RAW = [
+  {x:220,y:130},{x:460,y:75},{x:720,y:85},{x:880,y:210},
+  {x:900,y:400},{x:820,y:530},{x:630,y:588},{x:430,y:578},
+  {x:270,y:545},{x:145,y:445},{x:108,y:295},{x:145,y:175},
+];
+
+function crPt(p0,p1,p2,p3,t) {
+  const t2=t*t, t3=t2*t;
+  return {
+    x: 0.5*((2*p1.x)+(-p0.x+p2.x)*t+(2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+(-p0.x+3*p1.x-3*p2.x+p3.x)*t3),
+    y: 0.5*((2*p1.y)+(-p0.y+p2.y)*t+(2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+(-p0.y+3*p1.y-3*p2.y+p3.y)*t3),
+  };
+}
+
+function buildSpline(pts, segs) {
+  const n=pts.length, out=[];
+  for (let i=0;i<n;i++) {
+    const p0=pts[(i-1+n)%n], p1=pts[i], p2=pts[(i+1)%n], p3=pts[(i+2)%n];
+    for (let j=0;j<segs;j++) out.push(crPt(p0,p1,p2,p3,j/segs));
+  }
+  return out;
+}
+
+const spline = buildSpline(RAW, SEGS);
+const N      = spline.length;
+
+const normals = spline.map((_,i)=>{
+  const prev=spline[(i-1+N)%N], next=spline[(i+1)%N];
+  const dx=next.x-prev.x, dy=next.y-prev.y, len=Math.hypot(dx,dy);
+  return {nx:-dy/len, ny:dx/len};
+});
+
+const inner = spline.map((p,i)=>({x:p.x-normals[i].nx*TRACK_W/2, y:p.y-normals[i].ny*TRACK_W/2}));
+const outer = spline.map((p,i)=>({x:p.x+normals[i].nx*TRACK_W/2, y:p.y+normals[i].ny*TRACK_W/2}));
+
+// ─── Nearest spline point ───────────────────────────────────────
+function nearestSpline(px, py) {
+  let minD = Infinity, minI = 0;
+  for (let i=0; i<N; i++) {
+    const d = Math.hypot(px-spline[i].x, py-spline[i].y);
+    if (d < minD) { minD=d; minI=i; }
+  }
+  return {dist:minD, idx:minI};
+}
+
+// ─── Segment intersection ───────────────────────────────────────
+function segIntersect(ax,ay,bx,by,cx,cy,dx,dy) {
+  const d1x=bx-ax,d1y=by-ay,d2x=dx-cx,d2y=dy-cy;
+  const denom=d1x*d2y-d1y*d2x;
+  if (Math.abs(denom)<1e-10) return false;
+  const t=((cx-ax)*d2y-(cy-ay)*d2x)/denom;
+  const u=((cx-ax)*d1y-(cy-ay)*d1x)/denom;
+  return t>=0&&t<=1&&u>=0&&u<=1;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CAR
+// ═══════════════════════════════════════════════════════════════
+const START_IDX  = 4; // start a few points ahead of line
+const startPt    = spline[START_IDX];
+const startAngle = Math.atan2(spline[START_IDX+1].y-startPt.y, spline[START_IDX+1].x-startPt.x);
+
+const ACCEL       = 0.20;
+const BRAKE_F     = 0.30;
+const MAX_SPD     = 7.8;
+const FRICTION    = 0.968;
+const OFF_FRIC    = 0.90;
+const TURN        = 0.048;
+const BOOST_MULT  = 1.5;
+const BOOST_DUR   = 90;  // frames
+const BOOST_CD    = 300; // frames
+
+const car = {
+  x:0, y:0, angle:0, speed:0,
+  onTrack:true,
+  lap:0, lapStart:0, bestLap:Infinity, lastLapTime:0,
+  boost:0, boostCd:0,
+  lapGrace:0,
+};
+
+function resetCar() {
+  car.x=startPt.x; car.y=startPt.y; car.angle=startAngle;
+  car.speed=0; car.onTrack=true;
+  car.lap=0; car.lapStart=0; car.bestLap=Infinity; car.lastLapTime=0;
+  car.boost=0; car.boostCd=0; car.lapGrace=180;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// INPUT
+// ═══════════════════════════════════════════════════════════════
+const keys = {};
+document.addEventListener('keydown', e=>{ keys[e.code]=true;  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault(); });
+document.addEventListener('keyup',   e=>{ keys[e.code]=false; });
+
+let padConnected = false;
+window.addEventListener('gamepadconnected',    ()=>{ padConnected=true;  });
+window.addEventListener('gamepaddisconnected', ()=>{ padConnected=false; });
+
+function getInput() {
+  let gas=0, brake=0, steer=0, boost=false;
+
+  if (keys['ArrowUp']   || keys['KeyW'])     gas   = 1;
+  if (keys['ArrowDown'] || keys['KeyS'])     brake = 1;
+  if (keys['ArrowLeft'] || keys['KeyA'])     steer = -1;
+  if (keys['ArrowRight']|| keys['KeyD'])     steer =  1;
+  if (keys['Space'])                         boost = true;
+
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const pad of pads) {
+    if (!pad) continue;
+    padConnected = true;
+
+    const sx = pad.axes[0] ?? 0;
+    if (Math.abs(sx) > 0.06) steer = sx;
+
+    // R2: button[7] or axes[5]
+    const r2btn  = pad.buttons[7]?.value ?? 0;
+    const r2axis = pad.axes[5] !== undefined ? (pad.axes[5]+1)/2 : 0;
+    gas   = Math.max(r2btn, r2axis);
+
+    // L2: button[6] or axes[4]
+    const l2btn  = pad.buttons[6]?.value ?? 0;
+    const l2axis = pad.axes[4] !== undefined ? (pad.axes[4]+1)/2 : 0;
+    brake = Math.max(l2btn, l2axis);
+
+    // Cross (✕) = boost
+    if (pad.buttons[0]?.pressed) boost = true;
+    break;
+  }
+
+  return {gas, brake, steer, boost};
+}
+
+// ═══════════════════════════════════════════════════════════════
+// VISUAL EFFECTS
+// ═══════════════════════════════════════════════════════════════
+const skids     = []; // {x,y,age}
+const particles = []; // {x,y,vx,vy,r,g,b,size,life,maxLife}
+
+let lapFlashTimer  = 0;
+let lapFlashColor  = '#00ff88';
+let countdownVal   = 3;
+let countdownTimer = 0;
+let boostFlash     = 0;
+
+// ═══════════════════════════════════════════════════════════════
+// PRE-BAKED TRACK PATHS
+// ═══════════════════════════════════════════════════════════════
+// Offscreen canvas for static track (big perf win)
+const trackCanvas = document.createElement('canvas');
+trackCanvas.width = W; trackCanvas.height = H;
+const tc = trackCanvas.getContext('2d');
+
+function bakeTrack() {
+  // Background
+  tc.fillStyle = '#03030f';
+  tc.fillRect(0,0,W,H);
+
+  // Subtle grid
+  tc.strokeStyle = 'rgba(0,40,80,0.18)';
+  tc.lineWidth = 1;
+  for (let x=0;x<W;x+=40) { tc.beginPath(); tc.moveTo(x,0); tc.lineTo(x,H); tc.stroke(); }
+  for (let y=0;y<H;y+=40) { tc.beginPath(); tc.moveTo(0,y); tc.lineTo(W,y); tc.stroke(); }
+
+  // Asphalt (outer fill)
+  tc.beginPath();
+  outer.forEach((p,i)=> i===0?tc.moveTo(p.x,p.y):tc.lineTo(p.x,p.y));
+  tc.closePath();
+  tc.fillStyle = '#0f1030';
+  tc.fill();
+
+  // Grass inside (inner fill)
+  tc.beginPath();
+  inner.forEach((p,i)=> i===0?tc.moveTo(p.x,p.y):tc.lineTo(p.x,p.y));
+  tc.closePath();
+  tc.fillStyle = '#040418';
+  tc.fill();
+
+  // Inner decorative circle (grass texture feel)
+  tc.save();
+  tc.beginPath();
+  inner.forEach((p,i)=> i===0?tc.moveTo(p.x,p.y):tc.lineTo(p.x,p.y));
+  tc.closePath();
+  tc.strokeStyle = 'rgba(0,100,50,0.08)';
+  tc.lineWidth = 12;
+  tc.stroke();
+  tc.restore();
+
+  // Subtle asphalt edge shading
+  tc.save();
+  outer.forEach((_, i) => {
+    const p = outer[i];
+    const c = Math.sin(i/N * Math.PI * 8) * 0.03 + 0.04;
+    tc.fillStyle = `rgba(0,0,30,${c})`;
+    tc.beginPath(); tc.arc(p.x, p.y, 4, 0, Math.PI*2); tc.fill();
+  });
+  tc.restore();
+
+  // Outer neon edge (cyan)
+  tc.save();
+  tc.shadowColor = '#00e5ff';
+  tc.shadowBlur  = 14;
+  tc.strokeStyle = 'rgba(0,210,255,0.75)';
+  tc.lineWidth   = 2.5;
+  tc.beginPath();
+  outer.forEach((p,i)=> i===0?tc.moveTo(p.x,p.y):tc.lineTo(p.x,p.y));
+  tc.closePath();
+  tc.stroke();
+  tc.restore();
+
+  // Inner neon edge (magenta)
+  tc.save();
+  tc.shadowColor = '#ff00bb';
+  tc.shadowBlur  = 14;
+  tc.strokeStyle = 'rgba(255,0,170,0.7)';
+  tc.lineWidth   = 2.5;
+  tc.beginPath();
+  inner.forEach((p,i)=> i===0?tc.moveTo(p.x,p.y):tc.lineTo(p.x,p.y));
+  tc.closePath();
+  tc.stroke();
+  tc.restore();
+
+  // Center dashed line
+  tc.save();
+  tc.strokeStyle = 'rgba(255,255,255,0.08)';
+  tc.lineWidth   = 1.5;
+  tc.setLineDash([14, 22]);
+  tc.beginPath();
+  spline.forEach((p,i)=> i===0?tc.moveTo(p.x,p.y):tc.lineTo(p.x,p.y));
+  tc.closePath();
+  tc.stroke();
+  tc.setLineDash([]);
+  tc.restore();
+
+  // Start / finish line
+  const a = inner[0], b = outer[0];
+  const dx=b.x-a.x, dy=b.y-a.y;
+  const steps=6;
+  for (let s=0;s<steps;s++) {
+    const t0=s/steps, t1=(s+1)/steps;
+    tc.beginPath();
+    tc.moveTo(a.x+dx*t0, a.y+dy*t0);
+    tc.lineTo(a.x+dx*t1, a.y+dy*t1);
+    tc.strokeStyle = s%2===0?'#ffffff':'#444';
+    tc.lineWidth = 7;
+    tc.stroke();
+  }
+  // SF glow
+  tc.save();
+  tc.shadowColor='#ffe000'; tc.shadowBlur=18;
+  tc.strokeStyle='rgba(255,220,0,0.9)'; tc.lineWidth=3.5;
+  tc.beginPath(); tc.moveTo(a.x,a.y); tc.lineTo(b.x,b.y); tc.stroke();
+  tc.restore();
+
+  // Sector markers (subtle lines at 1/3 and 2/3 of the lap)
+  [Math.floor(N/3), Math.floor(2*N/3)].forEach(idx=>{
+    const pi=inner[idx], po=outer[idx];
+    tc.save();
+    tc.strokeStyle='rgba(100,100,200,0.35)'; tc.lineWidth=2;
+    tc.setLineDash([4,4]);
+    tc.beginPath(); tc.moveTo(pi.x,pi.y); tc.lineTo(po.x,po.y); tc.stroke();
+    tc.setLineDash([]);
+    tc.restore();
+  });
+}
+bakeTrack();
+
+// ═══════════════════════════════════════════════════════════════
+// DRAW FUNCTIONS
+// ═══════════════════════════════════════════════════════════════
+
+function drawCar(x, y, angle, speed, boosting) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+
+  const CW=20, CH=36;
+  const glowColor = boosting ? '#ff6600' : '#00ff88';
+
+  // Ground shadow
+  ctx.save();
+  ctx.shadowColor=glowColor; ctx.shadowBlur=26;
+  ctx.fillStyle=glowColor;
+  ctx.roundRect(-CW/2, -CH/2, CW, CH, 5);
+  ctx.fill();
+  ctx.restore();
+
+  // Body
+  ctx.fillStyle = boosting ? '#ff8800' : '#00e87a';
+  ctx.roundRect(-CW/2, -CH/2, CW, CH, 5);
+  ctx.fill();
+
+  // Side trim
+  ctx.fillStyle = boosting ? '#ff4400' : '#007740';
+  ctx.fillRect(-CW/2, -CH/2+12, 3, CH-22);
+  ctx.fillRect(CW/2-3, -CH/2+12, 3, CH-22);
+
+  // Cockpit
+  ctx.fillStyle = '#04040a';
+  ctx.roundRect(-CW/2+4, -CH/2+9, CW-8, CH-22, 3);
+  ctx.fill();
+
+  // Cockpit glass sheen
+  ctx.fillStyle='rgba(0,255,200,0.12)';
+  ctx.roundRect(-CW/2+4,-CH/2+9, (CW-8)/2, CH-22, 3);
+  ctx.fill();
+
+  // Front spoiler / grill
+  ctx.fillStyle = boosting ? '#ffcc00' : '#00ffcc';
+  ctx.fillRect(-CW/2+2, -CH/2+1, CW-4, 4);
+
+  // Rear diffuser
+  ctx.fillStyle = boosting ? '#ff8800' : '#00cc55';
+  ctx.fillRect(-CW/2+3, CH/2-6, CW-6, 3);
+
+  // Wheels (4)
+  ctx.fillStyle='#111';
+  const wheels=[[-CW/2-4,-CH/2+3],[CW/2-1,-CH/2+3],[-CW/2-4,CH/2-13],[CW/2-1,CH/2-13]];
+  wheels.forEach(([wx,wy])=>{
+    ctx.fillRect(wx, wy, 6, 10);
+    ctx.fillStyle='rgba(255,255,255,0.08)'; ctx.fillRect(wx+1,wy+1,4,8);
+    ctx.fillStyle='#111';
+  });
+
+  // Headlights
+  if (speed > 0.5) {
+    ctx.save();
+    ctx.shadowColor='#ffffaa'; ctx.shadowBlur=25;
+    ctx.fillStyle='rgba(255,255,160,0.95)';
+    ctx.beginPath(); ctx.arc(-CW/2+4,-CH/2+2,2.5,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc( CW/2-4,-CH/2+2,2.5,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  // Boost flames
+  if (boosting) {
+    for (let f=0;f<3;f++) {
+      const fw=4-f, fh=6+Math.random()*8;
+      ctx.save();
+      ctx.shadowColor='#ff6600'; ctx.shadowBlur=15;
+      ctx.fillStyle=`rgba(255,${100+f*50},0,0.8)`;
+      ctx.fillRect(-fw/2+(f-1)*5, CH/2, fw, fh);
+      ctx.restore();
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawHUD(input, dt) {
+  const spd = Math.abs(car.speed) / MAX_SPEED;
+
+  // ── Speed Gauge (bottom center) ──────────────────────────────
+  const gx=W/2, gy=H-56, gr=42;
+  const sa=Math.PI*0.72, ea=Math.PI*2.28;
+
+  // Track arc
+  ctx.save();
+  ctx.strokeStyle='rgba(0,200,255,0.1)'; ctx.lineWidth=8; ctx.lineCap='round';
+  ctx.beginPath(); ctx.arc(gx,gy,gr,sa,ea); ctx.stroke();
+
+  // Value arc
+  const arcColor = car.boost > 0 ? '#ff6600' : '#00ff88';
+  ctx.strokeStyle=arcColor; ctx.lineWidth=8; ctx.lineCap='round';
+  ctx.shadowColor=arcColor; ctx.shadowBlur=14;
+  ctx.beginPath(); ctx.arc(gx,gy,gr,sa,sa+(ea-sa)*spd); ctx.stroke();
+
+  // Speed number
+  ctx.textAlign='center'; ctx.fillStyle=arcColor;
+  ctx.shadowColor=arcColor; ctx.shadowBlur=10;
+  ctx.font='700 24px Orbitron';
+  ctx.fillText(Math.round(spd * 320), gx, gy+9);
+  ctx.font='400 9px Orbitron'; ctx.fillStyle='rgba(0,255,136,0.5)';
+  ctx.fillText('KM/H', gx, gy+22);
+  ctx.restore();
+
+  // Boost indicator dots
+  ctx.save();
+  const maxBoost = BOOST_CD;
+  const boostLevel = car.boostCd <= 0 ? 1 : 1-(car.boostCd/maxBoost);
+  for (let d=0;d<5;d++) {
+    const filled = d/5 < boostLevel;
+    ctx.fillStyle = filled ? (car.boost>0?'#ff6600':'#ffcc00') : 'rgba(255,200,0,0.15)';
+    if (filled) { ctx.shadowColor='#ffcc00'; ctx.shadowBlur=8; }
+    ctx.beginPath(); ctx.arc(gx-48+d*24, gy+38, 5, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur=0;
+  }
+  ctx.font='400 8px Orbitron'; ctx.fillStyle='rgba(255,200,0,0.4)';
+  ctx.textAlign='center';
+  ctx.fillText('TURBO', gx, gy+52);
+  ctx.restore();
+
+  // ── Lap counter (top-left) ──────────────────────────────────
+  ctx.save();
+  ctx.textAlign='left';
+  ctx.font='400 10px Orbitron'; ctx.fillStyle='rgba(0,210,255,0.4)';
+  ctx.fillText('TOUR', 22, 28);
+  ctx.font='900 44px Orbitron'; ctx.fillStyle='#00e5ff';
+  ctx.shadowColor='#00e5ff'; ctx.shadowBlur=18;
+  ctx.fillText(car.lap, 22, 66);
+  ctx.restore();
+
+  // ── Timer (top center) ──────────────────────────────────────
+  ctx.save();
+  ctx.textAlign='center';
+  const now = performance.now();
+  const elapsed = gameState==='racing' ? (now - car.lapStart)/1000 : 0;
+  ctx.font='700 16px Orbitron'; ctx.fillStyle='rgba(0,210,255,0.85)';
+  ctx.shadowColor='#00e5ff'; ctx.shadowBlur=8;
+  ctx.fillText(fmtTime(elapsed), W/2, 28);
+
+  if (car.bestLap < Infinity) {
+    ctx.font='400 10px Orbitron'; ctx.fillStyle='rgba(255,210,0,0.7)';
+    ctx.shadowColor='#ffcc00'; ctx.shadowBlur=6;
+    ctx.fillText('⭐ MEILLEUR  ' + fmtTime(car.bestLap), W/2, 46);
+  }
+  ctx.restore();
+
+  // ── Lap flash message ───────────────────────────────────────
+  if (lapFlashTimer > 0) {
+    const a = Math.min(1, lapFlashTimer/30);
+    ctx.save();
+    ctx.textAlign='center';
+    ctx.font='700 22px Orbitron';
+    ctx.fillStyle=`rgba(255,210,0,${a})`;
+    ctx.shadowColor='#ffcc00'; ctx.shadowBlur=20;
+    ctx.fillText('TOUR COMPLÉTÉ  ' + fmtTime(car.lastLapTime), W/2, H/2 - 90);
+    ctx.restore();
+    lapFlashTimer--;
+  }
+
+  // ── Controller badge (top-right) ────────────────────────────
+  ctx.save();
+  ctx.textAlign='right';
+  ctx.font='400 10px Orbitron';
+  if (padConnected) {
+    ctx.fillStyle='#00ff88'; ctx.shadowColor='#00ff88'; ctx.shadowBlur=8;
+    ctx.fillText('⬛ PS4 CONNECTÉ', W-20, 28);
+    // Live input indicators
+    const gasW = 44, barH = 6;
+    const bx = W-20-gasW;
+    // R2
+    ctx.fillStyle='rgba(0,255,136,0.2)'; ctx.fillRect(bx,37,gasW,barH);
+    ctx.fillStyle='#00ff88'; ctx.shadowBlur=6;
+    ctx.fillRect(bx,37,gasW*input.gas,barH);
+    ctx.fillStyle='rgba(0,255,136,0.5)'; ctx.font='400 8px Orbitron';
+    ctx.fillText('R2',W-20,37+barH-1);
+    // L2
+    ctx.fillStyle='rgba(255,80,80,0.2)'; ctx.fillRect(bx,48,gasW,barH);
+    ctx.fillStyle='#ff5555'; ctx.shadowBlur=6;
+    ctx.fillRect(bx,48,gasW*input.brake,barH);
+    ctx.fillStyle='rgba(255,80,80,0.5)'; ctx.font='400 8px Orbitron';
+    ctx.fillText('L2',W-20,48+barH-1);
+    // Steer indicator
+    ctx.fillStyle='rgba(0,200,255,0.15)';
+    ctx.fillRect(W-20-gasW,60,gasW,barH);
+    const steerX = (input.steer+1)/2;
+    ctx.fillStyle='#00e5ff'; ctx.shadowBlur=6;
+    ctx.fillRect(W-20-gasW + (gasW/2),60, (steerX-0.5)*gasW, barH);
+    ctx.fillStyle='rgba(0,200,255,0.5)'; ctx.font='400 8px Orbitron';
+    ctx.fillText('STEER',W-20,60+barH-1);
+  } else {
+    ctx.fillStyle='rgba(255,100,100,0.55)'; ctx.shadowBlur=0;
+    ctx.fillText('⬛ PS4 DÉCONNECTÉ', W-20, 28);
+    ctx.font='400 9px Orbitron'; ctx.fillStyle='rgba(255,100,100,0.35)';
+    ctx.fillText('Branchez et appuyez sur ✕', W-20, 42);
+  }
+  ctx.restore();
+
+  // ── Off-track warning ────────────────────────────────────────
+  if (!car.onTrack) {
+    const pulse = 0.55 + 0.45 * Math.sin(Date.now()/120);
+    ctx.save();
+    ctx.textAlign='center'; ctx.font='700 19px Orbitron';
+    ctx.fillStyle=`rgba(255,70,70,${pulse})`;
+    ctx.shadowColor='#ff3333'; ctx.shadowBlur=22;
+    ctx.fillText('⚠ HORS PISTE', W/2, H-108);
+    ctx.restore();
+  }
+
+  // ── Boost flash overlay ──────────────────────────────────────
+  if (boostFlash > 0) {
+    ctx.save();
+    ctx.fillStyle=`rgba(255,120,0,${boostFlash/20 * 0.18})`;
+    ctx.fillRect(0,0,W,H);
+    boostFlash--;
+    ctx.restore();
+  }
+}
+
+function drawSkids() {
+  for (const s of skids) {
+    const a = Math.max(0, (1-s.age/220) * 0.3);
+    ctx.fillStyle=`rgba(0,180,255,${a})`;
+    ctx.beginPath(); ctx.arc(s.x,s.y,2.8,0,Math.PI*2); ctx.fill();
+  }
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    const a = p.life/p.maxLife;
+    ctx.save();
+    ctx.shadowColor=`rgb(${p.r},${p.g},${p.b})`; ctx.shadowBlur=6;
+    ctx.fillStyle=`rgba(${p.r},${p.g},${p.b},${a*0.85})`;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.size*a,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawCountdown() {
+  const label = countdownVal > 0 ? countdownVal.toString() : 'GO!';
+  const color = countdownVal > 0 ? '#ff4444' : '#00ff88';
+  const scale = 1 - (1-countdownTimer/60)*0.3;
+  ctx.save();
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.font=`900 ${Math.round(110*scale)}px Orbitron`;
+  ctx.fillStyle=color;
+  ctx.shadowColor=color; ctx.shadowBlur=50;
+  ctx.globalAlpha=Math.min(1, countdownTimer/15);
+  ctx.fillText(label, W/2, H/2);
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// GAME LOGIC
+// ═══════════════════════════════════════════════════════════════
+
+let prevX=0, prevY=0;
+
+function updateCar(input) {
+  prevX=car.x; prevY=car.y;
+
+  // Boost logic
+  if (input.boost && car.boostCd <= 0 && car.boost <= 0) {
+    car.boost = BOOST_DUR;
+    car.boostCd = BOOST_CD;
+    boostFlash = 20;
+  }
+  if (car.boost > 0) car.boost--;
+  if (car.boostCd > 0) car.boostCd--;
+
+  const boosting = car.boost > 0;
+  const maxSpd   = boosting ? MAX_SPD * BOOST_MULT : MAX_SPD;
+  const accel    = ACCEL * (boosting ? 1.8 : 1);
+
+  // Speed
+  car.speed += input.gas * accel;
+  car.speed -= input.brake * BRAKE_F;
+  car.speed *= car.onTrack ? FRICTION : OFF_FRIC;
+  car.speed  = Math.max(-2.2, Math.min(maxSpd, car.speed));
+
+  // Steering (speed-sensitive)
+  const turnFactor = Math.abs(car.speed)/MAX_SPD * 0.65 + 0.35;
+  car.angle += input.steer * TURN * turnFactor * Math.sign(car.speed || 1);
+
+  // Move
+  car.x += Math.cos(car.angle) * car.speed;
+  car.y += Math.sin(car.angle) * car.speed;
+
+  // On-track check
+  const {dist} = nearestSpline(car.x, car.y);
+  car.onTrack  = dist <= TRACK_W/2;
+
+  // Skid marks
+  const drifting = Math.abs(input.steer) > 0.45 && Math.abs(car.speed) > 2.5;
+  const braking  = input.brake > 0.4 && Math.abs(car.speed) > 2;
+  if (drifting || braking) {
+    skids.push({x:car.x, y:car.y, age:0});
+    if (Math.random()<0.35) particles.push({
+      x:car.x+(Math.random()-.5)*12, y:car.y+(Math.random()-.5)*12,
+      vx:(Math.random()-.5)*2.2, vy:(Math.random()-.5)*2.2,
+      r:0,g:200,b:255, size:2+Math.random()*2.5, life:28, maxLife:28
+    });
+  }
+
+  // Boost particles
+  if (boosting && Math.random()<0.5) {
+    const bAngle = car.angle + Math.PI + (Math.random()-.5)*.6;
+    particles.push({
+      x:car.x, y:car.y,
+      vx:Math.cos(bAngle)*3.5, vy:Math.sin(bAngle)*3.5,
+      r:255, g:100+Math.random()*100|0, b:0,
+      size:3+Math.random()*3, life:18, maxLife:18
+    });
+  }
+
+  // Off-track particles
+  if (!car.onTrack && Math.random()<0.25) particles.push({
+    x:car.x+(Math.random()-.5)*10, y:car.y+(Math.random()-.5)*10,
+    vx:(Math.random()-.5)*3, vy:(Math.random()-.5)*3,
+    r:130,g:80,b:25, size:2.5+Math.random()*3, life:18, maxLife:18
+  });
+
+  // Update particles & skids
+  for (const p of particles) { p.x+=p.vx; p.y+=p.vy; p.life--; }
+  particles.splice(0, particles.length-1+1, ...particles.filter(p=>p.life>0));
+  for (const s of skids) s.age++;
+  if (skids.length > 800) skids.splice(0, 200);
+  skids.splice(0, skids.length, ...skids.filter(s=>s.age<220));
+
+  // Lap detection (crossing S/F line with correct direction)
+  if (car.lapGrace > 0) { car.lapGrace--; return; }
+
+  const sfDirX = spline[1].x-spline[0].x, sfDirY = spline[1].y-spline[0].y;
+  const carDX  = car.x-prevX, carDY = car.y-prevY;
+  const movingForward = carDX*sfDirX + carDY*sfDirY > 0;
+
+  if (movingForward && segIntersect(prevX,prevY,car.x,car.y, inner[0].x,inner[0].y,outer[0].x,outer[0].y)) {
+    const lapTime = (performance.now()-car.lapStart)/1000;
+    if (car.lap > 0 && lapTime > 3) { // sanity guard
+      car.lastLapTime = lapTime;
+      if (lapTime < car.bestLap) car.bestLap = lapTime;
+      lapFlashTimer = 150;
+      lapFlashColor = lapTime === car.bestLap ? '#ffe000' : '#00ff88';
+    }
+    car.lapStart   = performance.now();
+    car.lap++;
+    car.lapGrace   = 90;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// GAME STATE
+// ═══════════════════════════════════════════════════════════════
+
+let gameState = 'menu';
+
+function startCountdown() {
+  gameState    = 'countdown';
+  countdownVal = 3;
+  countdownTimer = 60;
+  resetCar();
+}
+
+function fmtTime(s) {
+  const m = Math.floor(s/60);
+  const sec = (s%60).toFixed(3).padStart(6,'0');
+  return `${m}:${sec}`;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MAIN LOOP
+// ═══════════════════════════════════════════════════════════════
+
+let lastTs = 0;
+
+function loop(ts) {
+  requestAnimationFrame(loop);
+  const dt = ts - lastTs; lastTs = ts;
+
+  // Draw baked track
+  ctx.drawImage(trackCanvas, 0, 0);
+
+  drawSkids();
+  drawParticles();
+
+  if (gameState === 'menu') {
+    // Animated demo car on track
+    return;
+  }
+
+  drawCar(car.x, car.y, car.angle, car.speed, car.boost > 0);
+
+  if (gameState === 'countdown') {
+    countdownTimer--;
+    if (countdownTimer <= 0) {
+      countdownVal--;
+      if (countdownVal <= 0) {
+        // Show "GO!" for 45 frames
+        countdownTimer = 45;
+        if (gameState === 'countdown' && countdownVal === 0) {
+          // Already showed GO, now switch to racing
+        }
+      } else {
+        countdownTimer = 60;
+      }
+    }
+    if (countdownVal === 0 && countdownTimer <= 0) {
+      gameState = 'racing';
+      car.lapStart = performance.now();
+    }
+    drawCountdown();
+    return;
+  }
+
+  if (gameState === 'racing') {
+    const input = getInput();
+    updateCar(input);
+    drawHUD(input, dt);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// UI
+// ═══════════════════════════════════════════════════════════════
+
+// Better countdown state machine
+function startCountdown2() {
+  gameState     = 'countdown';
+  countdownVal  = 3;
+  countdownTimer= 60;
+  resetCar();
+  const overlay = document.getElementById('overlay');
+  overlay.classList.add('hidden');
+}
+
+document.getElementById('startBtn').addEventListener('click', startCountdown2);
+
+// Also allow pressing Enter or Space to start
+document.addEventListener('keydown', e => {
+  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && gameState === 'menu') {
+    startCountdown2();
+  }
+});
+
+// Rewrite countdown in main loop cleanly
+// ─── Cleaner countdown controller ───────────────────────────────
+let cdPhase = 0, cdFrames = 0;
+const CD_PHASES = [{val:3,dur:70},{val:2,dur:70},{val:1,dur:70},{val:0,dur:55}];
+
+// Override loop to handle countdown properly
+const _loop = loop;
+function mainLoop(ts) {
+  requestAnimationFrame(mainLoop);
+  const dt = ts - lastTs; lastTs = ts;
+
+  ctx.drawImage(trackCanvas, 0, 0);
+  drawSkids();
+  drawParticles();
+
+  if (gameState === 'menu') return;
+
+  drawCar(car.x, car.y, car.angle, car.speed, car.boost > 0);
+
+  if (gameState === 'countdown') {
+    cdFrames++;
+    const phase = CD_PHASES[cdPhase];
+    if (phase) {
+      countdownVal   = phase.val;
+      countdownTimer = Math.max(0, phase.dur - cdFrames + 1);
+      if (cdFrames >= phase.dur) {
+        cdPhase++;
+        cdFrames = 0;
+        if (cdPhase >= CD_PHASES.length) {
+          gameState = 'racing';
+          car.lapStart = performance.now();
+        }
+      }
+      drawCountdown();
+    }
+    return;
+  }
+
+  if (gameState === 'racing') {
+    const input = getInput();
+    updateCar(input);
+    drawHUD(input, dt);
+  }
+}
+
+document.getElementById('startBtn').addEventListener('click', ()=>{
+  document.getElementById('overlay').classList.add('hidden');
+  gameState='countdown';
+  cdPhase=0; cdFrames=0;
+  resetCar();
+}, {once:true});
+
+requestAnimationFrame(mainLoop);
+</script>
+</body>
+</html>
